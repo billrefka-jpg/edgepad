@@ -42,9 +42,11 @@ fun SettingsScreen(
     onToggleSystemOverlay: () -> Unit,
     onSelectGestureMode: (GestureMode) -> Unit,
     onChangeSwipeThreshold: (Float) -> Unit,
+    onChangePadScale: (Float) -> Unit,
     onChangePadOpacity: (Float) -> Unit,
     onToggleShowLabels: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
+    onToggleAggressiveCapture: (Boolean) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onRefreshApps: () -> Unit,
     modifier: Modifier = Modifier
@@ -196,10 +198,22 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Slider(
-                            value = settings.swipeThresholdDp,
+                            value = settings.swipeThresholdDp.coerceIn(4f, 36f),
                             onValueChange = onChangeSwipeThreshold,
-                            valueRange = 14f..54f,
+                            valueRange = 4f..36f,
                             modifier = Modifier.testTag("swipe_threshold_slider")
+                        )
+
+                        Text(
+                            text = "Pop-out pad size: ${(settings.padScale * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Slider(
+                            value = settings.padScale,
+                            onValueChange = onChangePadScale,
+                            valueRange = 0.85f..1.55f,
+                            modifier = Modifier.testTag("pad_size_slider")
                         )
 
                         Text(
@@ -228,6 +242,14 @@ fun SettingsScreen(
                             checked = settings.hapticFeedback,
                             onCheckedChange = onToggleHaptics,
                             tag = "toggle_haptics"
+                        )
+
+                        SettingsToggleRow(
+                            title = "Aggressive Back-Bypass",
+                            subtitle = "Prioritize edge hotspots over Android's system Back gesture and widen inward touch capture",
+                            checked = settings.aggressiveEdgeCapture,
+                            onCheckedChange = onToggleAggressiveCapture,
+                            tag = "toggle_aggressive_capture"
                         )
 
                         SettingsToggleRow(

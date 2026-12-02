@@ -243,6 +243,10 @@ class EdgePadViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { settingsRepo.setSwipeThresholdDp(dp) }
     }
 
+    fun setPadScale(scale: Float) {
+        viewModelScope.launch { settingsRepo.setPadScale(scale) }
+    }
+
     fun setPadOpacity(opacity: Float) {
         viewModelScope.launch { settingsRepo.setPadOpacity(opacity) }
     }
@@ -253,6 +257,10 @@ class EdgePadViewModel(application: Application) : AndroidViewModel(application)
 
     fun setHapticFeedback(enabled: Boolean) {
         viewModelScope.launch { settingsRepo.setHapticFeedback(enabled) }
+    }
+
+    fun setAggressiveEdgeCapture(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setAggressiveEdgeCapture(enabled) }
     }
 
     fun setDarkMode(dark: Boolean) {

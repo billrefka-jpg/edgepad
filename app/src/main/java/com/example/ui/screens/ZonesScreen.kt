@@ -386,9 +386,9 @@ private fun ZoneEditorCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Slider(
-                    value = zone.thicknessDp.toFloat(),
+                    value = zone.thicknessDp.toFloat().coerceIn(16f, 56f),
                     onValueChange = { onUpdate(zone.copy(thicknessDp = it.roundToInt())) },
-                    valueRange = 14f..36f
+                    valueRange = 16f..56f
                 )
             }
 

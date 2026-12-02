@@ -223,10 +223,15 @@ class OverlayPadView(
         val cols = currentPad.pad.columns.coerceIn(2, 4)
         val rows = currentPad.pad.rows.coerceIn(2, 4)
 
-        val tileSize = min(dp(74f), (w - dp(64f)) / cols)
-        val gap = dp(10f)
-        val headerHeight = dp(44f)
-        val padding = dp(16f)
+        val padScale = settings.padScale.coerceIn(0.85f, 1.55f)
+        val gap = dp(10f * padScale.coerceAtMost(1.3f))
+        val headerHeight = dp(46f * padScale.coerceAtMost(1.25f))
+        val padding = dp(16f * padScale.coerceAtMost(1.25f))
+
+        val baseTile = if (cols >= 4) dp(68f) else dp(80f)
+        val maxAvailWidth = (w - dp(36f) - padding * 2 - (cols - 1) * gap) / cols
+        val maxAvailHeight = (h - dp(120f) - padding * 2 - headerHeight - (rows - 1) * gap) / rows
+        val tileSize = min(baseTile * padScale, min(maxAvailWidth, maxAvailHeight)).coerceAtLeast(dp(48f))
 
         val panelWidth = padding * 2 + cols * tileSize + (cols - 1) * gap
         val panelHeight = padding * 2 + headerHeight + rows * tileSize + (rows - 1) * gap
@@ -386,8 +391,14 @@ class OverlayPadView(
                 }
                 canvas.drawRoundRect(drawRect, dp(16f), dp(16f), tileBorderPaint)
 
-                val iconSize = if (settings.showLabels) dp(32f) else dp(38f)
-                val iconTop = if (settings.showLabels) drawRect.top + dp(10f) else drawRect.centerY() - iconSize / 2f
+                val padScale = settings.padScale.coerceIn(0.85f, 1.55f)
+                val maxIcon = drawRect.width() * 0.58f
+                val iconSize = (drawRect.width() * if (settings.showLabels) 0.44f else 0.54f).coerceAtMost(maxIcon)
+                val iconTop = if (settings.showLabels) {
+                    drawRect.top + (drawRect.height() * 0.14f)
+                } else {
+                    drawRect.centerY() - iconSize / 2f
+                }
                 val iconRect = RectF(
                     drawRect.centerX() - iconSize / 2f,
                     iconTop,
@@ -419,12 +430,13 @@ class OverlayPadView(
                         SlotActionType.APP -> slot.label.take(1).uppercase()
                     }
                     badgeTextPaint.color = badgeColor
-                    canvas.drawText(glyph, iconRect.centerX(), iconRect.centerY() + dp(6f), badgeTextPaint)
+                    badgeTextPaint.textSize = iconSize * 0.5f
+                    canvas.drawText(glyph, iconRect.centerX(), iconRect.centerY() + badgeTextPaint.textSize * 0.35f, badgeTextPaint)
                 }
 
                 if (settings.showLabels) {
                     val trimmed = if (slot.label.length > 9) slot.label.take(8) + "…" else slot.label
-                    slotLabelPaint.textSize = dp(10.5f)
+                    slotLabelPaint.textSize = dp(10.5f * padScale.coerceIn(0.9f, 1.22f))
                     canvas.drawText(
                         trimmed,
                         drawRect.centerX(),

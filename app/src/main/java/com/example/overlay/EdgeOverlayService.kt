@@ -12,16 +12,19 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
+import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
+import androidx.core.view.ViewCompat
 import com.example.EdgePadApplication
 import com.example.MainActivity
 import com.example.R
@@ -130,18 +133,30 @@ class EdgeOverlayService : Service() {
         }
     }
 
+    private fun getScreenBounds(): Pair<Int, Int> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.currentWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.getRealMetrics(metrics)
+            metrics.widthPixels to metrics.heightPixels
+        }
+    }
+
     private fun rebuildEdgeHandles() {
         removeAllEdgeHandles()
         if (!Settings.canDrawOverlays(this)) return
 
-        val metrics = resources.displayMetrics
-        val screenW = metrics.widthPixels
-        val screenH = metrics.heightPixels
-        val density = metrics.density
+        val (screenW, screenH) = getScreenBounds()
+        val density = resources.displayMetrics.density
+        val aggressive = currentSettings.aggressiveEdgeCapture
+        val bonusDp = if (aggressive) 14 else 0
 
         currentZones.filter { it.enabled }.forEach { zone ->
-            val handleView = EdgeHandleView(this, zone)
-            val thicknessPx = (zone.thicknessDp.coerceIn(12, 44) * density).toInt()
+            val handleView = EdgeHandleView(this, zone, aggressive)
+            val thicknessPx = ((zone.thicknessDp.coerceIn(16, 56) + bonusDp) * density).toInt()
             val lengthPx = when (zone.edge) {
                 ScreenEdge.LEFT, ScreenEdge.RIGHT -> (screenH * zone.lengthPercent.coerceIn(0.12f, 0.6f)).toInt()
                 ScreenEdge.BOTTOM -> (screenW * zone.lengthPercent.coerceIn(0.15f, 0.7f)).toInt()
@@ -153,9 +168,17 @@ class EdgeOverlayService : Service() {
                 overlayWindowType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT
             ).apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    fitInsetsTypes = 0
+                }
                 when (zone.edge) {
                     ScreenEdge.LEFT -> {
                         gravity = Gravity.TOP or Gravity.START
@@ -191,7 +214,13 @@ class EdgeOverlayService : Service() {
         var padOpenedForGesture = false
 
         handleView.setOnTouchListener { view, event ->
-            val thresholdPx = currentSettings.swipeThresholdDp * density
+            val effectiveThresholdDp = if (currentSettings.aggressiveEdgeCapture) {
+                currentSettings.swipeThresholdDp.coerceAtMost(14f)
+            } else {
+                currentSettings.swipeThresholdDp
+            }
+            val thresholdPx = effectiveThresholdDp * density
+
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX
@@ -202,20 +231,23 @@ class EdgeOverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downX
                     val dy = event.rawY - downY
-                    val triggered = when (zone.edge) {
-                        ScreenEdge.LEFT -> dx >= thresholdPx
-                        ScreenEdge.RIGHT -> -dx >= thresholdPx
-                        ScreenEdge.BOTTOM -> -dy >= thresholdPx
+                    val inwardDelta = when (zone.edge) {
+                        ScreenEdge.LEFT -> dx
+                        ScreenEdge.RIGHT -> -dx
+                        ScreenEdge.BOTTOM -> -dy
+                    }
+                    val perpDelta = when (zone.edge) {
+                        ScreenEdge.LEFT, ScreenEdge.RIGHT -> abs(dy)
+                        ScreenEdge.BOTTOM -> abs(dx)
                     }
 
-                    if (!padOpenedForGesture && (triggered || abs(dx) > thresholdPx * 1.4f)) {
-                        if (triggered) {
-                            padOpenedForGesture = true
-                            if (currentSettings.hapticFeedback) {
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            }
-                            openPadOverlay(zone, event.rawX, event.rawY)
+                    val triggered = inwardDelta >= thresholdPx && inwardDelta >= perpDelta * 0.4f
+                    if (!padOpenedForGesture && triggered) {
+                        padOpenedForGesture = true
+                        if (currentSettings.hapticFeedback) {
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         }
+                        openPadOverlay(zone, event.rawX, event.rawY)
                     }
 
                     if (padOpenedForGesture) {
@@ -328,19 +360,49 @@ class EdgeOverlayService : Service() {
     @SuppressLint("ViewConstructor")
     private class EdgeHandleView(
         context: Context,
-        private val zone: EdgeZoneEntity
+        private val zone: EdgeZoneEntity,
+        private val aggressiveExclusion: Boolean
     ) : View(context) {
 
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val rect = RectF()
         private val density = resources.displayMetrics.density
 
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            super.onLayout(changed, left, top, right, bottom)
+            updateGestureExclusion()
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            updateGestureExclusion()
+        }
+
+        private fun updateGestureExclusion() {
+            if (!aggressiveExclusion || width <= 0 || height <= 0) {
+                ViewCompat.setSystemGestureExclusionRects(this, emptyList())
+                return
+            }
+            if (zone.edge == ScreenEdge.BOTTOM) {
+                ViewCompat.setSystemGestureExclusionRects(this, listOf(Rect(0, 0, width, height)))
+            } else {
+                // Android caps per-edge vertical gesture exclusion at 200dp; center it if taller
+                val maxHeightPx = (200f * density).toInt()
+                val excludedH = height.coerceAtMost(maxHeightPx)
+                val topOffset = ((height - excludedH) / 2).coerceAtLeast(0)
+                ViewCompat.setSystemGestureExclusionRects(
+                    this,
+                    listOf(Rect(0, topOffset, width, topOffset + excludedH))
+                )
+            }
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             if (!zone.showIndicator) return
             val baseColor = zone.colorHex.toInt()
-            paint.color = Color.argb(145, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
-            val pillThickness = 4f * density
+            paint.color = Color.argb(165, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+            val pillThickness = 4.5f * density
             when (zone.edge) {
                 ScreenEdge.LEFT -> rect.set(0f, 4f * density, pillThickness, height - 4f * density)
                 ScreenEdge.RIGHT -> rect.set(width - pillThickness, 4f * density, width.toFloat(), height - 4f * density)

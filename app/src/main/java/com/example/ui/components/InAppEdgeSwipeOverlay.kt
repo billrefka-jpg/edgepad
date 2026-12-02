@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
@@ -181,7 +182,8 @@ fun InAppEdgeSwipeContainer(
         // Interactive edge hotspot strips along screen borders (zero-permission in-app live SwipePad!)
         edgeZones.filter { it.enabled }.forEach { zone ->
             val zoneColor = Color(zone.colorHex)
-            val thicknessDp = zone.thicknessDp.coerceIn(14, 40).dp
+            val bonusDp = if (settings.aggressiveEdgeCapture) 12 else 0
+            val thicknessDp = (zone.thicknessDp.coerceIn(16, 56) + bonusDp).dp
             val isBottom = zone.edge == ScreenEdge.BOTTOM
 
             val zoneOffsetX = when (zone.edge) {
@@ -208,6 +210,13 @@ fun InAppEdgeSwipeContainer(
                     .zIndex(10f)
                     .offset { IntOffset(zoneOffsetX.roundToInt(), zoneOffsetY.roundToInt()) }
                     .size(width = zoneWidth, height = zoneHeight)
+                    .then(
+                        if (!isBottom && settings.aggressiveEdgeCapture) {
+                            Modifier.systemGestureExclusion()
+                        } else {
+                            Modifier
+                        }
+                    )
                     .testTag("edge_hotspot_${zone.id}")
                     .pointerInput(zone, padsWithSlots, settings) {
                         awaitEachGesture {
@@ -403,6 +412,15 @@ fun InAppEdgeSwipeContainer(
                     }
 
                     // Frosted Pad Container
+                    val padScale = settings.padScale.coerceIn(0.85f, 1.55f)
+                    val gapDp = (10f * padScale.coerceAtMost(1.3f)).dp
+                    val baseTileDp = if (pad.columns >= 4) 68.dp else 80.dp
+                    val maxTileWidth = (this@BoxWithConstraints.maxWidth - 76.dp - gapDp * (pad.columns - 1)) / pad.columns
+                    val maxTileHeight = (this@BoxWithConstraints.maxHeight - 210.dp - gapDp * (pad.rows - 1)) / pad.rows
+                    val tileSize = minOf(baseTileDp * padScale, maxTileWidth, maxTileHeight).coerceAtLeast(48.dp)
+                    val gridWidth = tileSize * pad.columns + gapDp * (pad.columns - 1)
+                    val tileIconSize = (tileSize * if (settings.showLabels) 0.44f else 0.54f).coerceIn(24.dp, 58.dp)
+
                     Surface(
                         color = MaterialTheme.colorScheme.surface.copy(alpha = settings.padOpacity),
                         shape = RoundedCornerShape(26.dp),
@@ -422,10 +440,10 @@ fun InAppEdgeSwipeContainer(
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(gapDp)
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(0.76f),
+                                modifier = Modifier.width(gridWidth),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -479,10 +497,9 @@ fun InAppEdgeSwipeContainer(
                                 }
                             }
 
-                            val tileSize = if (pad.columns >= 4) 64.dp else 76.dp
                             for (r in 0 until pad.rows) {
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(gapDp)
                                 ) {
                                     for (c in 0 until pad.columns) {
                                         val idx = r * pad.columns + c
@@ -536,7 +553,7 @@ fun InAppEdgeSwipeContainer(
                                                     SlotIconBadge(
                                                         slot = slot,
                                                         isTorchOn = isTorchOn,
-                                                        size = if (settings.showLabels) 32.dp else 38.dp
+                                                        size = tileIconSize
                                                     )
                                                     if (settings.showLabels) {
                                                         Spacer(modifier = Modifier.height(4.dp))

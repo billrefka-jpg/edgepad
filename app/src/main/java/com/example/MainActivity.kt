@@ -302,9 +302,11 @@ fun EdgePadRootApp(viewModel: EdgePadViewModel = viewModel()) {
                                     onToggleSystemOverlay = { handleToggleSystemOverlay() },
                                     onSelectGestureMode = viewModel::setGestureMode,
                                     onChangeSwipeThreshold = viewModel::setSwipeThresholdDp,
+                                    onChangePadScale = viewModel::setPadScale,
                                     onChangePadOpacity = viewModel::setPadOpacity,
                                     onToggleShowLabels = viewModel::setShowLabels,
                                     onToggleHaptics = viewModel::setHapticFeedback,
+                                    onToggleAggressiveCapture = viewModel::setAggressiveEdgeCapture,
                                     onToggleDarkMode = viewModel::setDarkMode,
                                     onRefreshApps = {
                                         viewModel.refreshPermissionsAndApps()
