@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">EdgePad</string>
+    <string name="overlay_channel_name">EdgePad Overlay Service</string>
+    <string name="overlay_channel_desc">Keeps edge-swipe hotspots active across all apps</string>
+    <string name="overlay_notification_title">EdgePad is active</string>
+    <string name="overlay_notification_text">Swipe from your configured screen edges to launch apps</string>
+    <string name="overlay_action_stop">Pause</string>
+</resources>

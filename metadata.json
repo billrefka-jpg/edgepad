@@ -1,0 +1,6 @@
+{
+  "name": "EdgePad",
+  "description": "Edge-swipe quick launcher inspired by SwipePad and Zone Launcher with customizable edge hotspots, multi-pad grids, real app launching, and system-wide overlay support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
